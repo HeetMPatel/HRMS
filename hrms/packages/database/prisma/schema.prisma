@@ -1,0 +1,120 @@
+// HRMS Prisma Schema
+// Single-company internal tool — no multi-tenancy by design.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Company — single row holding org-wide settings (name, working hours, etc.)
+// ---------------------------------------------------------------------------
+model Company {
+  id        String   @id @default(cuid())
+  name      String
+  timezone  String   @default("Asia/Kolkata")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  departments Department[]
+  employees   Employee[]
+}
+
+// ---------------------------------------------------------------------------
+// Auth & access control
+// ---------------------------------------------------------------------------
+enum RoleName {
+  ADMIN
+  HR
+  MANAGER
+  EMPLOYEE
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  role         RoleName @default(EMPLOYEE)
+  isActive     Boolean  @default(true)
+
+  refreshTokenHash String?
+
+  employee   Employee? @relation(fields: [employeeId], references: [id])
+  employeeId String?   @unique
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Org structure
+// ---------------------------------------------------------------------------
+model Department {
+  id        String   @id @default(cuid())
+  name      String
+  company   Company  @relation(fields: [companyId], references: [id])
+  companyId String
+
+  designations Designation[]
+  employees    Employee[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([companyId, name])
+}
+
+model Designation {
+  id           String     @id @default(cuid())
+  title        String
+  department   Department @relation(fields: [departmentId], references: [id])
+  departmentId String
+
+  employees Employee[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([departmentId, title])
+}
+
+enum EmploymentStatus {
+  ACTIVE
+  ON_LEAVE
+  RESIGNED
+  TERMINATED
+}
+
+model Employee {
+  id           String   @id @default(cuid())
+  employeeCode String   @unique
+  firstName    String
+  lastName     String
+  personalEmail String?
+  phone        String?
+  dateOfBirth  DateTime?
+  dateOfJoining DateTime @default(now())
+  status       EmploymentStatus @default(ACTIVE)
+
+  company   Company @relation(fields: [companyId], references: [id])
+  companyId String
+
+  department   Department? @relation(fields: [departmentId], references: [id])
+  departmentId String?
+
+  designation   Designation? @relation(fields: [designationId], references: [id])
+  designationId String?
+
+  manager   Employee?  @relation("EmployeeManager", fields: [managerId], references: [id])
+  managerId String?
+  reports   Employee[] @relation("EmployeeManager")
+
+  user User?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
